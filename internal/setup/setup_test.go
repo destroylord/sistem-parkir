@@ -127,11 +127,11 @@ func (h *harness) login() {
 	}
 }
 
-func validForm() url.Values {
+func validForm(t *testing.T) url.Values {
 	return url.Values{
 		"site": {"mall-a"}, "device": {"masuk-1"},
 		"mqtt_url": {"tls://parkir.contoh.id:8883"}, "mqtt_username": {"mall-a-masuk-1"}, "mqtt_password": {secretPass},
-		"ticket_key": {secretKey}, "db": {"data/pintu.db"}, "panel_listen": {"127.0.0.1:8081"},
+		"ticket_key": {secretKey}, "db": {filepath.Join(t.TempDir(), "pintu.db")}, "panel_listen": {"127.0.0.1:8081"},
 		"mode": {"real"}, "gate_open_chip": {"gpiochip1"}, "gate_open_line": {"0"},
 		"presence_chip": {"gpiochip1"}, "presence_line": {"1"}, "sensor_active_low": {"1"},
 		"button_car_chip": {"gpiochip1"}, "button_car_line": {"3"},
@@ -146,7 +146,7 @@ func TestLoginRequired(t *testing.T) {
 		t.Fatal("halaman awal harus meminta kode, bukan menampilkan form")
 	}
 	for _, p := range []string{"/simpan", "/tes-mqtt"} {
-		if code, _, _ := h.do("POST", p, validForm(), true); code != http.StatusUnauthorized {
+		if code, _, _ := h.do("POST", p, validForm(t), true); code != http.StatusUnauthorized {
 			t.Errorf("%s tanpa kode: %d, ingin 401", p, code)
 		}
 	}
@@ -164,7 +164,7 @@ func TestPostWithoutHTMXHeaderRejected(t *testing.T) {
 		t.Fatalf("POST tanpa HX-Request: %d, ingin 403", code)
 	}
 	h.login()
-	if code, _, _ := h.do("POST", "/simpan", validForm(), false); code != http.StatusForbidden {
+	if code, _, _ := h.do("POST", "/simpan", validForm(t), false); code != http.StatusForbidden {
 		t.Fatalf("simpan tanpa HX-Request: %d, ingin 403", code)
 	}
 }
@@ -216,7 +216,7 @@ func TestSaveNewConfig(t *testing.T) {
 		t.Fatal("halaman tidak boleh memuat apa pun dari internet")
 	}
 
-	bad := validForm()
+	bad := validForm(t)
 	bad.Set("ticket_key", "pendek")
 	bad.Set("presence_chip", "gpiochip0")
 	bad.Set("presence_line", "5")
@@ -235,7 +235,7 @@ func TestSaveNewConfig(t *testing.T) {
 	}
 
 	dbDir := filepath.Join(t.TempDir(), "var", "lib", "parkir")
-	f := validForm()
+	f := validForm(t)
 	f.Set("db", filepath.Join(dbDir, "pintu.db"))
 	_, _, body = h.do("POST", "/simpan", f, true)
 	if !strings.Contains(body, "Config tersimpan") {
@@ -301,7 +301,7 @@ func TestEditKeepsSecretsHidden(t *testing.T) {
 	}
 
 	f := url.Values{"site": {"mall-a"}, "device": {"keluar-2"}, "mqtt_url": {ex.MQTT.URL},
-		"mqtt_username": {"mall-a-keluar-2"}, "db": {"data/pintu.db"}, "mode": {"sim"}}
+		"mqtt_username": {"mall-a-keluar-2"}, "db": {filepath.Join(t.TempDir(), "pintu.db")}, "mode": {"sim"}}
 	// Tes sambungan memakai sandi lama jika isiannya kosong.
 	_, _, body := h.do("POST", "/tes-mqtt", f, true)
 	if !strings.Contains(body, "Tersambung") {
@@ -320,7 +320,7 @@ func TestEditKeepsSecretsHidden(t *testing.T) {
 func TestMQTTTestReportsFailure(t *testing.T) {
 	h := newHarness(t, nil)
 	h.login()
-	f := validForm()
+	f := validForm(t)
 	f.Set("mqtt_password", "salah")
 	_, _, body := h.do("POST", "/tes-mqtt", f, true)
 	if !strings.Contains(body, "ditolak broker") {
@@ -348,7 +348,7 @@ func testCA(t *testing.T) string {
 func TestPastedCA(t *testing.T) {
 	h := newHarness(t, nil)
 	h.login()
-	f := validForm()
+	f := validForm(t)
 	f.Set("mode", "sim")
 	f.Set("ca_pem", "bukan sertifikat")
 	_, _, body := h.do("POST", "/simpan", f, true)
@@ -448,7 +448,7 @@ func TestRunFullFlow(t *testing.T) {
 		return string(b)
 	}
 	post("/masuk", url.Values{"kode": {code}})
-	f := validForm()
+	f := validForm(t)
 	f.Set("mode", "sim")
 	f.Set("db", filepath.Join(t.TempDir(), "pintu.db"))
 	if body := post("/simpan", f); !strings.Contains(body, "Config tersimpan") {
