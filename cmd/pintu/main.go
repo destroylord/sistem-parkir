@@ -1,12 +1,16 @@
 // Program agen pintu. Satu program untuk semua pintu; perannya (masuk atau
 // keluar) dikirim server lewat config.
 //
-//	pintu -config perangkat.json
+//	pintu -config /etc/parkir/pintu.json
+//
+// Jika berkas config belum ada, program membuka wizard setup di browser
+// (bawaan di port 8081 jaringan lokal, dengan kode setup yang tampil di
+// layar), menyimpan config, lalu langsung berjalan. Tambahkan -setup untuk
+// membuka wizard lagi walau config sudah ada.
 package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,90 +22,74 @@ import (
 	"syscall"
 	"time"
 
+	"parkir/internal/konfig"
 	"parkir/internal/perangkat"
 	"parkir/internal/pintu"
+	"parkir/internal/setup"
 )
 
 // version diisi saat build: -ldflags "-X main.version=..."
 var version = "dev"
 
-type pinSet struct {
-	Car        perangkat.Pin `json:"car"`
-	Motorcycle perangkat.Pin `json:"motorcycle"`
-}
-
-type fileConfig struct {
-	Site      string `json:"site"`
-	Device    string `json:"device"`
-	TicketKey string `json:"ticket_key"`
-	DB        string `json:"db"`
-	MQTT      struct {
-		URL      string `json:"url"`
-		Username string `json:"username"`
-		Password string `json:"password"`
-		CAFile   string `json:"ca_file"`
-	} `json:"mqtt"`
-	Panel struct {
-		Listen string `json:"listen"`
-	} `json:"panel"`
-	Hardware struct {
-		Mode            string        `json:"mode"` // sim atau real
-		SimTicketDir    string        `json:"sim_ticket_dir"`
-		GateOpenPin     perangkat.Pin `json:"gate_open_pin"`
-		GateClosePin    perangkat.Pin `json:"gate_close_pin"`
-		RelayActiveLow  bool          `json:"relay_active_low"`
-		RelayPulseMs    int           `json:"relay_pulse_ms"`
-		PresencePin     perangkat.Pin `json:"presence_pin"`
-		PassedPin       perangkat.Pin `json:"passed_pin"`
-		SensorActiveLow bool          `json:"sensor_active_low"`
-		ButtonPins      pinSet        `json:"button_pins"`
-		PrinterDevice   string        `json:"printer_device"`
-		ScannerDevice   string        `json:"scanner_device"`
-	} `json:"hardware"`
-}
-
 func main() {
 	path := flag.String("config", "perangkat.json", "berkas pengaturan perangkat")
 	debug := flag.Bool("debug", false, "tampilkan log rinci")
+	forceSetup := flag.Bool("setup", false, "buka wizard setup walau config sudah ada")
+	setupListen := flag.String("setup-listen", ":8081", "alamat wizard setup (bawaan: semua jaringan, port 8081)")
 	flag.Parse()
 	level := slog.LevelInfo
 	if *debug {
 		level = slog.LevelDebug
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
-	if err := run(*path); err != nil {
+	if err := start(*path, *forceSetup, *setupListen); err != nil {
 		slog.Error("pintu berhenti", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(path string) error {
-	var fc fileConfig
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("membaca %s: %w", path, err)
+// start membaca config, atau membuka wizard setup jika config belum ada,
+// lalu menjalankan pintu.
+func start(path string, forceSetup bool, setupListen string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	fc, err := konfig.LoadLocal(path)
+	missing := errors.Is(err, os.ErrNotExist)
+	switch {
+	case missing || forceSetup:
+		var existing *konfig.Local
+		if !missing {
+			if err != nil {
+				return fmt.Errorf("%w (perbaiki atau hapus berkasnya, lalu jalankan lagi untuk membuka wizard)", err)
+			}
+			existing = &fc
+		}
+		fc, err = setup.Run(ctx, setupListen, setup.Options{ConfigPath: path, Existing: existing})
+		if errors.Is(err, context.Canceled) {
+			slog.Info("wizard setup dihentikan sebelum config tersimpan")
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	case err != nil:
+		return err
 	}
-	if err := json.Unmarshal(b, &fc); err != nil {
-		return fmt.Errorf("isi %s bukan JSON yang sah: %w", path, err)
-	}
+	return run(ctx, fc)
+}
+
+func run(ctx context.Context, fc konfig.Local) error {
 	if k := os.Getenv("PARKIR_TICKET_KEY"); k != "" {
 		fc.TicketKey = k
 	}
-	if fc.Site == "" || fc.Device == "" {
-		return errors.New("site dan device wajib diisi")
-	}
-	if fc.DB == "" {
-		fc.DB = "pintu.db"
-	}
-	if fc.Panel.Listen == "" {
-		fc.Panel.Listen = "127.0.0.1:8081"
+	fc.ApplyDefaults()
+	if err := fc.Validate(); err != nil {
+		return fmt.Errorf("config pintu belum benar: %w (jalankan dengan -setup untuk memperbaikinya)", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(fc.DB), 0o755); err != nil {
 		return err
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	st, err := pintu.OpenStore(fc.DB)
 	if err != nil {
@@ -170,7 +158,7 @@ func run(path string) error {
 }
 
 // watchHardware menghubungkan sensor, tombol dan pemindai asli ke pintu.
-func watchHardware(ctx context.Context, door *pintu.Door, fc fileConfig) error {
+func watchHardware(ctx context.Context, door *pintu.Door, fc konfig.Local) error {
 	hw := fc.Hardware
 	debounce := 30 * time.Millisecond
 	watch := func(p perangkat.Pin, fn func(bool)) error {

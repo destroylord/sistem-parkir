@@ -1,0 +1,21 @@
+# Menjalankan program pintu otomatis saat Orange Pi menyala.
+# Salin ke /etc/systemd/system/parkir-pintu.service, lalu:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now parkir-pintu
+# Saat config belum ada, wizard setup terbuka di port 8081 dan kode setup
+# tampil di: journalctl -u parkir-pintu -f
+[Unit]
+Description=Pintu parkir
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/parkir-pintu -config /etc/parkir/pintu.json
+Restart=always
+RestartSec=3
+# Root dibutuhkan untuk GPIO, printer dan pemindai di /dev.
+User=root
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

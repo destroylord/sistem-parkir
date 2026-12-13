@@ -41,6 +41,8 @@ type Options struct {
 	OnUp func()
 	// OnDown dipanggil saat koneksi putus.
 	OnDown func()
+	// OnConnectError dipanggil setiap kali percobaan menyambung gagal.
+	OnConnectError func(err error)
 }
 
 // Client adalah koneksi MQTT yang tersambung ulang sendiri.
@@ -90,6 +92,9 @@ func Connect(ctx context.Context, o Options) (*Client, error) {
 		},
 		OnConnectError: func(err error) {
 			slog.Debug("MQTT belum tersambung", "err", err)
+			if o.OnConnectError != nil {
+				o.OnConnectError(err)
+			}
 		},
 		ClientConfig: paho.ClientConfig{
 			ClientID: o.ClientID,
@@ -153,4 +158,34 @@ func (c *Client) Close() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_ = c.cm.Disconnect(ctx)
+}
+
+// Probe mencoba satu kali menyambung ke broker dengan akun dan sertifikat
+// yang diberikan, lalu memutusnya. Dipakai wizard setup untuk "Tes
+// sambungan". Mengembalikan nil jika broker menerima akun tersebut.
+func Probe(ctx context.Context, o Options) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errc := make(chan error, 1)
+	o.OnUp, o.OnDown, o.Handler, o.Subs, o.Will = nil, nil, nil, nil, nil
+	o.CleanStart = true
+	o.OnConnectError = func(err error) {
+		select {
+		case errc <- err:
+		default:
+		}
+	}
+	c, err := Connect(ctx, o)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	up := make(chan error, 1)
+	go func() { up <- c.AwaitConnection(ctx) }()
+	select {
+	case err := <-errc:
+		return err
+	case err := <-up:
+		return err
+	}
 }
