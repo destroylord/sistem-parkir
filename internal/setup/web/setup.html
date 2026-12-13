@@ -1,0 +1,199 @@
+{{define "page"}}<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'>
+<title>Setup pintu parkir</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --line:#e3e6ea; --text:#1d232a; --muted:#5f6b7a; --ok:#1a7f37; --bad:#b42318; --acc:#1f5fbf; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:.8rem 1.2rem; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:1.1rem; margin:0; }
+  main { max-width:860px; margin:0 auto; padding:1rem 1.2rem 3rem; }
+  section, fieldset { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:1rem; margin:0 0 1rem; }
+  fieldset legend { font-weight:600; color:var(--muted); padding:0 .3rem; }
+  h2 { font-size:.95rem; margin:0 0 .8rem; color:var(--muted); font-weight:600; }
+  label { display:block; margin:.6rem 0 .2rem; font-size:.9rem; }
+  input[type=text], input[type=password], input[type=number], textarea { width:100%; font:inherit; padding:.45rem .6rem; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  textarea { font-family: ui-monospace, monospace; font-size:.8rem; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap:.8rem; }
+  .pin { display:grid; grid-template-columns: 2fr 1fr; gap:.5rem; }
+  .check { display:flex; gap:.5rem; align-items:center; margin:.6rem 0; font-size:.9rem; }
+  .check label { margin:0; display:inline; }
+  .muted, small { color:var(--muted); font-size:.85rem; }
+  button { font:inherit; padding:.55rem .9rem; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; margin:.6rem .4rem 0 0; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  .err { color:var(--bad); } .ok { color:var(--ok); }
+  ul.err { margin:.4rem 0; padding-left:1.2rem; }
+  table { border-collapse:collapse; width:100%; font-size:.85rem; margin-top:.5rem; }
+  td, th { text-align:left; padding:.25rem .4rem; border-bottom:1px solid var(--line); }
+  .htmx-indicator { display:none; } .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display:inline; }
+  /* Isian perangkat asli hanya tampil di mode real. */
+  form:has(#mode-sim:checked) #hw-real { display:none; }
+  form:has(#mode-real:checked) #hw-sim { display:none; }
+  @media (max-width:600px) { .row { grid-template-columns: 1fr; } }
+</style>
+<script src="/htmx.min.js"></script>
+</head>
+<body>
+<header><h1>Setup pintu parkir</h1></header>
+<main id="isi">
+{{if .Saved}}
+  <section><p class="ok">Config sudah tersimpan dan pintu sudah berjalan. Halaman setup ini sudah ditutup.</p></section>
+{{else if .Login}}
+  <section>
+    <h2>Masukkan kode setup</h2>
+    <p class="muted">Kode 8 angka tampil di layar Orange Pi atau di log program
+      (<code>journalctl -u parkir-pintu</code>). Kode ini mencegah orang lain di jaringan yang sama mengisi config.</p>
+    <form hx-post="/masuk" hx-target="#login-err">
+      <input type="text" name="kode" inputmode="numeric" autocomplete="off" placeholder="1234-5678" autofocus>
+      <button class="primary" type="submit">Lanjut</button>
+      <div id="login-err"></div>
+    </form>
+  </section>
+{{else}}{{with .Form}}
+  <form hx-post="/simpan" hx-target="#hasil" hx-indicator="#menyimpan">
+    <p class="muted">{{if .Editing}}Mengubah config di <code>{{.Path}}</code>. Sandi dan kunci yang sudah tersimpan tidak ditampilkan; kosongkan isiannya jika tidak diganti.{{else}}Config akan disimpan di <code>{{.Path}}</code>.{{end}}
+      Peran pintu (masuk atau keluar), tarif dan tulisan di layar diatur dari server, jadi tidak ditanyakan di sini.</p>
+
+    <fieldset>
+      <legend>Pintu ini</legend>
+      <div class="row">
+        <div><label for="site">Nama lokasi</label>
+          <input type="text" id="site" name="site" value="{{.L.Site}}" placeholder="mall-a" required pattern="[^/+# ]+">
+          <small>Sama dengan nama lokasi di server.</small></div>
+        <div><label for="device">Nama pintu</label>
+          <input type="text" id="device" name="device" value="{{.L.Device}}" placeholder="masuk-1" required pattern="[^/+# ]+">
+          <small>Tanpa spasi, misalnya masuk-1 atau keluar-2.</small></div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Server</legend>
+      <label for="mqtt_url">Alamat server MQTT</label>
+      <input type="text" id="mqtt_url" name="mqtt_url" value="{{.L.MQTT.URL}}" placeholder="tls://parkir.domain.id:8883">
+      <div class="row">
+        <div><label for="mqtt_username">Nama akun pintu</label>
+          <input type="text" id="mqtt_username" name="mqtt_username" value="{{.L.MQTT.Username}}" placeholder="lokasi-pintu, misalnya mall-a-masuk-1" autocomplete="off"></div>
+        <div><label for="mqtt_password">Sandi pintu</label>
+          <input type="password" id="mqtt_password" name="mqtt_password" autocomplete="new-password"
+            placeholder="{{if .HasPassword}}tersimpan, kosongkan jika tidak diganti{{end}}"></div>
+      </div>
+      <label for="ca_file">Berkas sertifikat CA (untuk tls://)</label>
+      <input type="text" id="ca_file" name="ca_file" value="{{.L.MQTT.CAFile}}" placeholder="/etc/parkir/ca.crt">
+      <label for="ca_pem">Atau tempel isi sertifikat CA di sini</label>
+      <textarea id="ca_pem" name="ca_pem" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+      <small>Jika ditempel, sertifikat disimpan di samping berkas config sebagai ca.crt.</small><br>
+      <button type="button" hx-post="/tes-mqtt" hx-include="closest form" hx-target="#tes" hx-indicator="#mencoba">Tes sambungan</button>
+      <span id="mencoba" class="htmx-indicator muted">mencoba menyambung…</span>
+      <div id="tes"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Kunci tiket</legend>
+      <label for="ticket_key">Kunci tiket</label>
+      <input type="password" id="ticket_key" name="ticket_key" autocomplete="new-password" minlength="16"
+        placeholder="{{if .HasKey}}tersimpan, kosongkan jika tidak diganti{{else}}minimal 16 karakter{{end}}">
+      <small>Harus sama dengan <code>ticket_key</code> lokasi ini di config server, dan sama untuk semua pintu di lokasi itu.
+        {{if .EnvKey}}Variabel PARKIR_TICKET_KEY sedang diisi dan akan dipakai menggantikan isian ini.{{end}}</small>
+    </fieldset>
+
+    <fieldset>
+      <legend>Penyimpanan dan panel</legend>
+      <div class="row">
+        <div><label for="db">Database pintu</label>
+          <input type="text" id="db" name="db" value="{{.L.DB}}" required></div>
+        <div><label for="panel_listen">Alamat panel pintu</label>
+          <input type="text" id="panel_listen" name="panel_listen" value="{{.L.Panel.Listen}}">
+          <small>127.0.0.1 berarti panel hanya bisa dibuka dari Orange Pi.</small></div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Perangkat keras</legend>
+      <div class="check"><input type="radio" id="mode-real" name="mode" value="real" {{if eq .L.Hardware.Mode "real"}}checked{{end}}>
+        <label for="mode-real">Perangkat asli (palang, sensor, printer, pemindai)</label></div>
+      <div class="check"><input type="radio" id="mode-sim" name="mode" value="sim" {{if ne .L.Hardware.Mode "real"}}checked{{end}}>
+        <label for="mode-sim">Simulasi (uji coba tanpa perangkat, dikendalikan dari panel)</label></div>
+
+      <div id="hw-sim">
+        <label for="sim_ticket_dir">Folder tiket simulasi (boleh kosong)</label>
+        <input type="text" id="sim_ticket_dir" name="sim_ticket_dir" value="{{.L.Hardware.SimTicketDir}}" placeholder="data/tiket">
+      </div>
+
+      <div id="hw-real">
+        <div hx-get="/perangkat" hx-trigger="load"><p class="muted">Mencari perangkat di board…</p></div>
+        <p class="muted">Pin ditulis sebagai chip dan nomor line, sama seperti hasil perintah <code>gpioinfo</code>. Kosongkan chip untuk pin yang tidak dipakai.</p>
+        {{template "pin" (args "Relay buka palang (wajib)" "gate_open" .L.Hardware.GateOpenPin)}}
+        {{template "pin" (args "Relay tutup palang (kosongkan jika palang menutup sendiri)" "gate_close" .L.Hardware.GateClosePin)}}
+        <div class="row">
+          <div><label for="relay_pulse_ms">Lama pulsa relay (ms)</label>
+            <input type="number" id="relay_pulse_ms" name="relay_pulse_ms" min="50" max="5000" value="{{if .L.Hardware.RelayPulseMs}}{{.L.Hardware.RelayPulseMs}}{{end}}" placeholder="500"></div>
+          <div class="check" style="margin-top:2rem"><input type="checkbox" id="relay_active_low" name="relay_active_low" value="1" {{if .L.Hardware.RelayActiveLow}}checked{{end}}>
+            <label for="relay_active_low">Relay aktif saat pin LOW</label></div>
+        </div>
+        {{template "pin" (args "Sensor kendaraan datang" "presence" .L.Hardware.PresencePin)}}
+        {{template "pin" (args "Sensor kendaraan sudah lewat" "passed" .L.Hardware.PassedPin)}}
+        <div class="check"><input type="checkbox" id="sensor_active_low" name="sensor_active_low" value="1" {{if .L.Hardware.SensorActiveLow}}checked{{end}}>
+          <label for="sensor_active_low">Sensor dan tombol aktif saat pin LOW (memakai pull-up)</label></div>
+        <p class="muted">Pintu masuk butuh tombol tiket dan printer. Pintu keluar butuh pemindai. Isi semua jika belum tahu perannya.</p>
+        {{template "pin" (args "Tombol tiket mobil" "button_car" .L.Hardware.ButtonPins.Car)}}
+        {{template "pin" (args "Tombol tiket motor" "button_motorcycle" .L.Hardware.ButtonPins.Motorcycle)}}
+        <div class="row">
+          <div><label for="printer_device">Printer tiket</label>
+            <input type="text" id="printer_device" name="printer_device" value="{{.L.Hardware.PrinterDevice}}" list="dl-printer" placeholder="/dev/usb/lp0"></div>
+          <div><label for="scanner_device">Pemindai QR (mode serial USB)</label>
+            <input type="text" id="scanner_device" name="scanner_device" value="{{.L.Hardware.ScannerDevice}}" list="dl-serial" placeholder="/dev/ttyACM0"></div>
+        </div>
+      </div>
+    </fieldset>
+
+    <button class="primary" type="submit">Simpan dan jalankan pintu</button>
+    <span id="menyimpan" class="htmx-indicator muted">menyimpan…</span>
+    <div id="hasil"></div>
+  </form>
+{{end}}{{end}}
+</main>
+</body>
+</html>{{end}}
+
+{{define "pin"}}<div class="pin">
+  <div><label for="{{.Name}}_chip">{{.Label}}: chip</label>
+    <input type="text" id="{{.Name}}_chip" name="{{.Name}}_chip" value="{{.Pin.Chip}}" list="dl-chips" placeholder="gpiochip1"></div>
+  <div><label for="{{.Name}}_line">line</label>
+    <input type="number" id="{{.Name}}_line" name="{{.Name}}_line" min="0" max="1023" value="{{if .Pin.Valid}}{{.Pin.Offset}}{{end}}"></div>
+</div>{{end}}
+
+{{define "salah"}}<p class="err">{{.}}</p>{{end}}
+
+{{define "pesan"}}<p class="muted">{{.}}</p>{{end}}
+
+{{define "perangkat"}}<section>
+  <h2>Ditemukan di board ini</h2>
+  {{if .Chips}}<p>Chip GPIO:
+    {{range .Chips}}<button type="button" hx-get="/gpio?chip={{.Name}}" hx-target="#lines">{{.Name}} ({{.Label}}, {{.Lines}} line)</button>{{end}}</p>
+  {{else}}<p class="muted">Tidak ada chip GPIO{{if ne .GOOS "linux"}} (bukan Linux){{end}}.</p>{{end}}
+  <p>Pemindai/serial: {{range .Serial}}<code>{{.}}</code> {{else}}<span class="muted">tidak ada</span>{{end}}</p>
+  <p>Printer: {{range .Printers}}<code>{{.}}</code> {{else}}<span class="muted">tidak ada</span>{{end}}</p>
+  <div id="lines"></div>
+  <datalist id="dl-chips">{{range .Chips}}<option value="{{.Name}}">{{.Label}}</option>{{end}}</datalist>
+  <datalist id="dl-serial">{{range .Serial}}<option value="{{.}}">{{end}}</datalist>
+  <datalist id="dl-printer">{{range .Printers}}<option value="{{.}}">{{end}}</datalist>
+</section>{{end}}
+
+{{define "lines"}}<table>
+  <tr><th>{{.Chip}} line</th><th>Nama</th><th>Status</th></tr>
+  {{range .Lines}}<tr><td>{{.Offset}}</td><td>{{.Name}}</td><td>{{if .Used}}<span class="err">dipakai{{with .Consumer}} oleh {{.}}{{end}}</span>{{else}}bebas{{end}}</td></tr>{{end}}
+</table>{{end}}
+
+{{define "tes"}}{{if .OK}}<p class="ok">Tersambung. Broker menerima akun dan sandi pintu ini.</p>{{else}}<ul class="err">{{range .Errs}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
+
+{{define "hasil"}}{{if .OK}}<main id="isi" hx-swap-oob="true"><section>
+  <h2>Config tersimpan</h2>
+  <p class="ok">Pintu {{.Device}} di lokasi {{.Site}} sekarang berjalan{{if .Real}} dengan perangkat asli{{else}} dalam mode simulasi{{end}}.</p>
+  <p>Config disimpan di <code>{{.Path}}</code> dan hanya bisa dibaca pemiliknya. Peran pintu dan tarif akan datang dari server begitu tersambung.</p>
+  <p>Halaman setup ini sudah ditutup. Panel pintu sekarang di <code>http://{{.Panel}}</code>{{if eq (host .Panel) "127.0.0.1"}}, hanya dari Orange Pi{{end}}.
+    Untuk mengubah config lagi, jalankan program dengan <code>-setup</code>.</p>
+</section></main>{{else}}<ul class="err">{{range .Errs}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}

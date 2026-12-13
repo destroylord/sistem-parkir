@@ -18,7 +18,8 @@ di browser.
 | `internal/tiket` | Isi QR tiket yang ditandatangani (HMAC), supaya pintu keluar bisa memeriksa tiket walau internet putus. |
 | `internal/pintu` | Pengendali pintu, database lokal (SQLite), antrean kirim, panel lokal. |
 | `internal/server` | Logika server, database server (SQLite), API admin. |
-| `internal/konfig` | Bentuk config pintu dan pemeriksaannya. |
+| `internal/konfig` | Bentuk config pintu (dari server dan lokal di Orange Pi) dan pemeriksaannya. |
+| `internal/setup` | Wizard setup pertama kali di browser (htmx). |
 | `internal/perangkat` | Palang (relay GPIO), printer ESC/POS, pemindai, dan versi simulasinya. |
 | `internal/e2e` | Tes ujung ke ujung: broker, server dan dua pintu berjalan bersama. |
 | `contoh` | Contoh pengaturan untuk uji coba di laptop dan untuk Orange Pi. |
@@ -85,6 +86,7 @@ Yang diuji:
 - Perhitungan tarif: masa gratis, tepat satu jam, lewat satu menit, batas harian, menginap, toleransi, flat, gratis, tiket hilang.
 - Tiket: tanda tangan, tiket palsu atau diubah ditolak, panjang QR.
 - Pintu: alur masuk dan keluar saat offline, antrean tetap ada saat kirim gagal dan setelah pintu dinyalakan ulang, server diam lalu pintu menghitung sendiri, tarif versi lama tetap dipakai untuk tiket lama, printer rusak membuat palang tetap tertutup, aturan config.
+- Wizard setup: wajib kode setup, kode diganti setelah 5 kali salah, form lintas situs ditolak, isian salah dan pin yang dipakai ditolak, config tersimpan dengan izin 0600, sandi dan kunci tidak pernah tampil, ubah config tanpa mengetik ulang sandi, sertifikat CA yang ditempel, wizard tertutup setelah selesai.
 - Ujung ke ujung lewat MQTT: tarif dari server, tiket bekas ditolak, server mati, broker mati, lalu semua data tersinkron dan ringkasan harian cocok.
 
 ## Memasang di Orange Pi
@@ -95,18 +97,84 @@ Buat program untuk Orange Pi (ARM 64 bit) dari laptop:
 GOOS=linux GOARCH=arm64 go build -o parkir-pintu ./cmd/pintu
 ```
 
-Salin `parkir-pintu` dan pengaturan seperti `contoh/orangepi-masuk.json`
-ke Orange Pi, isi nomor pin GPIO, alamat broker, sandi pintu, dan kunci
-tiket. Kunci tiket juga bisa diisi lewat variabel `PARKIR_TICKET_KEY`.
-Kunci tiket harus sama dengan `sites.<lokasi>.ticket_key` di server dan
-dirahasiakan.
+Salin `parkir-pintu` ke Orange Pi (misalnya ke `/usr/local/bin/`), lalu
+jalankan satu perintah ini:
 
 ```
-./parkir-pintu -config /etc/parkir/pintu.json
+sudo /usr/local/bin/parkir-pintu -config /etc/parkir/pintu.json
 ```
 
-Panel lokal tetap ada di mode `real` (bawaan hanya di 127.0.0.1:8081),
-berguna untuk petugas pintu keluar dan pemeriksaan.
+Karena `/etc/parkir/pintu.json` belum ada, program langsung membuka
+**wizard setup** di browser. Di layar (atau log) Orange Pi tampil alamat
+dan kode setup, misalnya:
+
+```
+=== Setup pintu parkir ===
+Buka salah satu alamat ini di browser (laptop/HP di jaringan yang sama):
+  http://192.168.1.50:8081
+Kode setup: 4821-0397
+```
+
+Buka alamat itu dari laptop atau HP yang tersambung ke jaringan yang sama,
+masukkan kode setup, lalu isi:
+
+- Nama lokasi dan nama pintu (sama dengan di server).
+- Alamat server MQTT, nama akun dan sandi pintu, dan sertifikat CA untuk
+  `tls://` (bisa berupa path berkas atau ditempel langsung). Tombol
+  **Tes sambungan** mencoba masuk ke broker dengan akun itu.
+- Kunci tiket: harus sama dengan `sites.<lokasi>.ticket_key` di server.
+- Lokasi database dan alamat panel pintu.
+- Mode perangkat: asli atau simulasi. Untuk perangkat asli: pin relay
+  palang, sensor, tombol tiket, printer dan pemindai. Wizard menampilkan
+  chip GPIO, port serial dan printer yang ditemukan di board, dan tombol
+  per chip untuk melihat daftar line beserta yang sedang dipakai.
+
+Peran pintu (masuk atau keluar), tarif dan tulisan layar tidak ditanyakan,
+karena datang dari server.
+
+Setelah **Simpan dan jalankan pintu**, wizard memeriksa semua isian
+(termasuk pin yang tidak ada atau sedang dipakai), menyimpan config, lalu
+pintu langsung berjalan tanpa perlu dijalankan ulang. Halaman wizard
+ditutup dan panel pintu kembali ke alamat di config (bawaan
+`127.0.0.1:8081`, hanya dari Orange Pi).
+
+Supaya otomatis jalan setiap Orange Pi menyala, pasang
+`contoh/systemd/parkir-pintu.service`:
+
+```
+sudo cp contoh/systemd/parkir-pintu.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now parkir-pintu
+journalctl -u parkir-pintu -f    # alamat dan kode setup tampil di sini
+```
+
+Untuk mengubah config nanti, jalankan dengan `-setup`. Sandi dan kunci
+yang tersimpan tidak ditampilkan di form; kosongkan isiannya jika tidak
+diganti.
+
+```
+sudo systemctl stop parkir-pintu
+sudo /usr/local/bin/parkir-pintu -config /etc/parkir/pintu.json -setup
+```
+
+Keamanan wizard:
+
+- Wizard hanya terbuka saat config belum ada (atau dengan `-setup`). Saat
+  itu ia mendengarkan di semua jaringan pada port 8081, karena Orange Pi
+  biasanya dipasang tanpa layar. Gunakan `-setup-listen 127.0.0.1:8081`
+  jika mengisi langsung dari Orange Pi.
+- Tanpa kode setup, form tidak bisa dibuka. Setelah 5 kali kode salah,
+  kode diganti dan kode baru tampil di layar/log.
+- Wizard memakai HTTP biasa, jadi sandi yang diketik lewat jaringan
+  lokal tidak dienkripsi. Isi wizard dari jaringan lokasi yang tepercaya.
+- Config disimpan dengan izin `0600` (hanya root yang bisa membaca).
+  Sandi pintu dan kunci tiket tidak pernah dikirim balik ke browser.
+- htmx sudah ada di dalam program, jadi wizard tetap bisa dibuka walau
+  Orange Pi belum tersambung ke internet.
+
+Config juga masih bisa diisi manual seperti `contoh/orangepi-masuk.json`.
+Kunci tiket juga bisa diisi lewat variabel `PARKIR_TICKET_KEY` (menimpa
+isi berkas).
 
 ## Memasang server di VPS
 
@@ -198,6 +266,7 @@ ada kendaraan di pintu dipakai setelah transaksi itu selesai.
 ## Yang perlu dicek di perangkat asli
 
 - Printer ESC/POS dan relay GPIO sudah ditulis, tetapi belum dicoba di perangkat asli.
+- Wizard setup: daftar chip GPIO, port serial dan printer belum dicoba di Orange Pi asli.
 - Pemindai QR dianggap mode serial USB (`scanner_device`, misalnya `/dev/ttyACM0`). Pemindai mode keyboard belum didukung.
 - Sensor lewat dianggap "sudah lewat" saat sinyalnya hilang lagi. Sesuaikan jika loop detector di lokasi bekerja lain.
 - Tiket hilang tidak menutup sesi masuknya, karena tiketnya tidak diketahui. Sesi itu tetap terlihat di "Kendaraan di dalam" untuk dicek petugas.
