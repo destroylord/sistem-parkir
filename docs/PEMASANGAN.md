@@ -565,7 +565,8 @@ sudo ufw delete allow from 192.168.1.0/24 to any port 8081 proto tcp
 
 Buka hanya 8883/tcp (MQTT TLS), 443/tcp jika memakai reverse proxy
 HTTPS, dan SSH (atau SSH hanya lewat Tailscale). Port 1883 dan 8080
-sudah terikat ke `127.0.0.1`.
+sudah terikat ke `127.0.0.1`. Perintahnya ada di [VPS.md](VPS.md),
+langkah 6.
 
 ### Tailscale
 

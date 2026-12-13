@@ -109,6 +109,7 @@ masuk bukan sebagai root, skrip memakai `sudo` di tujuan.
   skrip membuat pengguna sistem `parkir` dan menaruh contoh config di
   `/etc/parkir/server.json.contoh`; salin ke `/etc/parkir/server.json`,
   isi sandi dan kunci, lalu jalankan `sudo systemctl restart parkir-server`.
+  Panduan lengkap menyiapkan VPS ada di [docs/VPS.md](docs/VPS.md).
 - **Config tidak pernah ditimpa.** Service yang sudah diubah di tujuan
   juga dibiarkan.
 - **Beberapa pintu sekaligus:** tulis semua alamatnya,
@@ -227,7 +228,9 @@ GOOS=linux GOARCH=amd64 go build -o parkir-server ./cmd/server
 
 Untuk lokasi asli, pakai Mosquitto dengan TLS dan akun per pintu (contoh
 di `contoh/mosquitto`), lalu matikan `embedded_broker` di pengaturan
-server. Ganti `admin_token` (minimal 12 karakter, atau lewat
+server. Langkah lengkapnya untuk Debian 13, dari sertifikat TLS, akun
+pintu, `server.json`, sampai mendaftarkan pintu dan mengisi wizard, ada di
+[docs/VPS.md](docs/VPS.md). Ganti `admin_token` (minimal 12 karakter, atau lewat
 `PARKIR_ADMIN_TOKEN`) dan semua kunci contoh.
 
 ## Tarif
