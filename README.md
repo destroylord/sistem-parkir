@@ -91,6 +91,10 @@ Yang diuji:
 
 ## Memasang di Orange Pi
 
+Cara menyambung pin GPIO, relay palang, sensor loop, tombol, printer,
+pemindai, port jaringan dan kamera CCTV ada di
+[docs/PEMASANGAN.md](docs/PEMASANGAN.md).
+
 Buat program untuk Orange Pi (ARM 64 bit) dari laptop:
 
 ```
