@@ -1,0 +1,15 @@
+{
+  "db": "/var/lib/parkir/server.db",
+  "http_listen": "127.0.0.1:8080",
+  "admin_token": "ISI-TOKEN-ADMIN-ACAK-MINIMAL-12-KARAKTER",
+  "embedded_broker": "",
+  "mqtt": {
+    "url": "mqtt://127.0.0.1:1883",
+    "username": "server",
+    "password": "ISI-SANDI-AKUN-SERVER-DI-MOSQUITTO"
+  },
+  "sites": {
+    "mall-a": { "ticket_key": "ISI-KUNCI-ACAK-YANG-SAMA-DENGAN-PINTU" }
+  },
+  "seed": ""
+}

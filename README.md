@@ -89,6 +89,40 @@ Yang diuji:
 - Wizard setup: wajib kode setup, kode diganti setelah 5 kali salah, form lintas situs ditolak, isian salah dan pin yang dipakai ditolak, config tersimpan dengan izin 0600, sandi dan kunci tidak pernah tampil, ubah config tanpa mengetik ulang sandi, sertifikat CA yang ditempel, wizard tertutup setelah selesai.
 - Ujung ke ujung lewat MQTT: tarif dari server, tiket bekas ditolak, server mati, broker mati, lalu semua data tersinkron dan ringkasan harian cocok.
 
+## Kirim perubahan ke Orange Pi dan VPS
+
+Saat ngoding, cukup pakai `go run` di laptop seperti di atas, tanpa build.
+Untuk mengirim hasilnya ke perangkat asli, pakai satu perintah:
+
+```
+./deploy.sh pintu orangepi@192.168.1.50
+./deploy.sh server root@parkir.contoh-domain.id
+```
+
+Skrip ini build program di laptop (pintu untuk ARM 64 bit, server untuk
+amd64), menyalinnya lewat SSH, memasangnya di `/usr/local/bin`, lalu
+me-restart service-nya. Sandi SSH cukup diketik sekali per tujuan. Jika
+masuk bukan sebagai root, skrip memakai `sudo` di tujuan.
+
+- **Pertama kali:** service systemd ikut dipasang dan diaktifkan. Di
+  Orange Pi, wizard setup langsung terbuka jika config belum ada. Di VPS,
+  skrip membuat pengguna sistem `parkir` dan menaruh contoh config di
+  `/etc/parkir/server.json.contoh`; salin ke `/etc/parkir/server.json`,
+  isi sandi dan kunci, lalu jalankan `sudo systemctl restart parkir-server`.
+- **Config tidak pernah ditimpa.** Service yang sudah diubah di tujuan
+  juga dibiarkan.
+- **Beberapa pintu sekaligus:** tulis semua alamatnya,
+  `./deploy.sh pintu orangepi@mall-a-masuk-1 orangepi@mall-a-keluar-1`.
+- **Jika program baru gagal jalan,** skrip menampilkan log terakhir.
+  Program sebelumnya tersimpan sebagai `/usr/local/bin/parkir-pintu.lama`
+  (atau `parkir-server.lama`) untuk dikembalikan.
+- `--arch arm` untuk board 32 bit, `--dry-run` untuk melihat perintahnya
+  tanpa mengirim apa pun. Port SSH lain atau kunci khusus diatur di
+  `~/.ssh/config`.
+
+Butuh Go, `ssh` dan `scp` di laptop, dan systemd di tujuan (Orange Pi OS,
+Debian 12 atau Ubuntu 24.04). Di Windows, jalankan dari WSL atau Git Bash.
+
 ## Memasang di Orange Pi
 
 Cara menyambung pin GPIO, relay palang, sensor loop, tombol, printer,
@@ -181,6 +215,11 @@ Kunci tiket juga bisa diisi lewat variabel `PARKIR_TICKET_KEY` (menimpa
 isi berkas).
 
 ## Memasang server di VPS
+
+Cara paling mudah: `./deploy.sh server root@ALAMAT-VPS` (lihat di atas).
+Service-nya ada di `contoh/systemd/parkir-server.service` (berjalan
+sebagai pengguna `parkir`, data di `/var/lib/parkir`) dan contoh config
+untuk VPS di `contoh/server-vps.json`. Build manual:
 
 ```
 GOOS=linux GOARCH=amd64 go build -o parkir-server ./cmd/server

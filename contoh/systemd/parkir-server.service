@@ -1,0 +1,31 @@
+# Menjalankan server parkir di VPS (Debian 12 atau Ubuntu 24.04).
+# ./deploy.sh server ... memasang berkas ini otomatis saat pertama kali.
+# Pemasangan manual:
+#   sudo useradd --system --home-dir /var/lib/parkir --shell /usr/sbin/nologin parkir
+#   sudo cp contoh/systemd/parkir-server.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now parkir-server
+# Log: journalctl -u parkir-server -f
+[Unit]
+Description=Server parkir
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/parkir-server -config /etc/parkir/server.json
+# Path relatif di config (misalnya "db") dihitung dari folder ini.
+WorkingDirectory=/var/lib/parkir
+User=parkir
+Group=parkir
+Restart=always
+RestartSec=3
+UMask=0077
+# Server hanya boleh menulis ke /var/lib/parkir.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/parkir
+
+[Install]
+WantedBy=multi-user.target
