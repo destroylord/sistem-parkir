@@ -1,0 +1,21 @@
+# Hasil build Go
+/pintu
+/server
+/bin/
+*.exe
+*.test
+*.out
+
+# Data lokal saat uji coba (database SQLite, tiket simulasi)
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Konfigurasi asli berisi kunci dan sandi, jangan di-commit
+*.local.json
+
+# Editor dan OS
+.idea/
+.vscode/
+.DS_Store

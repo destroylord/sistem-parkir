@@ -1,0 +1,28 @@
+{
+  "tariffs": [
+    {
+      "id": "mall-umum",
+      "name": "Mall, pengunjung umum (angka contoh untuk uji coba)",
+      "rules": [
+        { "user_type": "public", "vehicle_type": "car", "kind": "hourly",
+          "grace_minutes": 15, "first_hour": 5000, "next_hour": 4000,
+          "daily_max": 50000, "lost_ticket_fee": 75000 },
+        { "user_type": "public", "vehicle_type": "motorcycle", "kind": "progressive",
+          "grace_minutes": 10, "daily_max": 20000, "lost_ticket_fee": 30000,
+          "blocks": [ { "hours": 1, "per_hour": 3000 }, { "hours": 2, "per_hour": 2000 }, { "hours": 0, "per_hour": 1000 } ] }
+      ]
+    }
+  ],
+  "doors": [
+    { "site": "mall-uji", "device": "masuk-1", "role": "entry",
+      "vehicle_types": ["car", "motorcycle"], "entry_methods": ["qr_ticket"],
+      "tariff_profile_id": "mall-umum",
+      "display": { "language": "id", "site_name": "Mall Uji Coba", "welcome": "Selamat datang di Mall Uji Coba.", "ticket_footer": "Jangan tinggalkan tiket di kendaraan." },
+      "gate": { "auto_close_seconds": 30 } },
+    { "site": "mall-uji", "device": "keluar-1", "role": "exit",
+      "vehicle_types": ["car", "motorcycle"], "exit_methods": ["qr_ticket"], "payment_methods": ["cash"],
+      "tariff_profile_id": "mall-umum",
+      "display": { "language": "id", "site_name": "Mall Uji Coba", "welcome": "Terima kasih atas kunjungan Anda." },
+      "gate": { "auto_close_seconds": 30 } }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "site": "mall-a",
+  "device": "masuk-1",
+  "ticket_key": "ISI-DENGAN-KUNCI-ACAK-YANG-SAMA-DENGAN-SERVER",
+  "db": "/var/lib/parkir/pintu.db",
+  "mqtt": {
+    "url": "tls://parkir.contoh-domain.id:8883",
+    "username": "mall-a-masuk-1",
+    "password": "ISI-SANDI-PINTU-INI",
+    "ca_file": "/etc/parkir/ca.crt"
+  },
+  "panel": { "listen": "127.0.0.1:8081" },
+  "hardware": {
+    "mode": "real",
+    "gate_open_pin":  { "chip": "gpiochip1", "offset": 0 },
+    "gate_close_pin": { "chip": "", "offset": 0 },
+    "relay_active_low": false,
+    "relay_pulse_ms": 500,
+    "presence_pin": { "chip": "gpiochip1", "offset": 1 },
+    "passed_pin":   { "chip": "gpiochip1", "offset": 2 },
+    "sensor_active_low": true,
+    "button_pins": {
+      "car":        { "chip": "gpiochip1", "offset": 3 },
+      "motorcycle": { "chip": "", "offset": 0 }
+    },
+    "printer_device": "/dev/usb/lp0",
+    "scanner_device": ""
+  }
+}

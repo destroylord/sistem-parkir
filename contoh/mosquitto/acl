@@ -1,0 +1,27 @@
+# Server pusat: semua topik parkir.
+user server
+topic readwrite parkir/v1/#
+
+# Setiap pintu hanya topiknya sendiri. Nama akun = <site>-<device>.
+# Ulangi blok ini untuk setiap pintu.
+user mall-a-masuk-1
+topic read  parkir/v1/mall-a/dev/masuk-1/config
+topic read  parkir/v1/mall-a/dev/masuk-1/res
+topic read  parkir/v1/mall-a/members
+topic read  parkir/v1/server/status
+topic write parkir/v1/mall-a/dev/masuk-1/config/ack
+topic write parkir/v1/mall-a/dev/masuk-1/req
+topic write parkir/v1/mall-a/dev/masuk-1/event
+topic readwrite parkir/v1/mall-a/dev/masuk-1/status
+topic write parkir/v1/mall-a/dev/masuk-1/heartbeat
+
+user mall-a-keluar-1
+topic read  parkir/v1/mall-a/dev/keluar-1/config
+topic read  parkir/v1/mall-a/dev/keluar-1/res
+topic read  parkir/v1/mall-a/members
+topic read  parkir/v1/server/status
+topic write parkir/v1/mall-a/dev/keluar-1/config/ack
+topic write parkir/v1/mall-a/dev/keluar-1/req
+topic write parkir/v1/mall-a/dev/keluar-1/event
+topic readwrite parkir/v1/mall-a/dev/keluar-1/status
+topic write parkir/v1/mall-a/dev/keluar-1/heartbeat

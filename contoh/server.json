@@ -1,0 +1,15 @@
+{
+  "db": "data/server.db",
+  "http_listen": "127.0.0.1:8080",
+  "admin_token": "admin-uji-coba-GANTI",
+  "embedded_broker": "127.0.0.1:1883",
+  "mqtt": {
+    "url": "mqtt://127.0.0.1:1883",
+    "username": "server",
+    "password": ""
+  },
+  "sites": {
+    "mall-uji": { "ticket_key": "kunci-uji-coba-JANGAN-dipakai-di-lokasi" }
+  },
+  "seed": "contoh/awal.json"
+}

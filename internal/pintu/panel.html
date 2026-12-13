@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel pintu parkir</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --line:#e3e6ea; --text:#1d232a; --muted:#5f6b7a; --ok:#1a7f37; --bad:#b42318; --acc:#1f5fbf; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; gap:1rem; align-items:center; padding:.8rem 1.2rem; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:1.1rem; margin:0; }
+  .pill { font-size:.8rem; padding:.15rem .6rem; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
+  .pill.ok { color:var(--ok); border-color:var(--ok); } .pill.bad { color:var(--bad); border-color:var(--bad); }
+  main { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:1rem; padding:1rem 1.2rem; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:1rem; }
+  h2 { font-size:.95rem; margin:0 0 .8rem; color:var(--muted); font-weight:600; }
+  .screen { background:#10161d; color:#f2f5f8; border-radius:8px; padding:1.4rem; font-size:1.35rem; min-height:6rem; display:flex; align-items:center; }
+  .gate { font-size:1.1rem; margin-top:.8rem; }
+  .gate b.open { color:var(--ok); } .gate b.closed { color:var(--muted); }
+  .bill { font-size:2rem; font-weight:700; margin:.3rem 0; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:.25rem .8rem; margin:.5rem 0 1rem; font-size:.9rem; }
+  dt { color:var(--muted); }
+  button { font:inherit; padding:.55rem .9rem; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; margin:0 .4rem .5rem 0; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button:disabled { opacity:.45; cursor:default; }
+  textarea { width:100%; font:inherit; font-size:.8rem; border:1px solid var(--line); border-radius:8px; padding:.5rem; }
+  ul { list-style:none; padding:0; margin:0; font-size:.85rem; }
+  li { padding:.3rem 0; border-bottom:1px solid var(--line); }
+  li time { color:var(--muted); margin-right:.5rem; }
+  .err { color:var(--bad); min-height:1.2rem; font-size:.9rem; }
+  .muted { color:var(--muted); font-size:.85rem; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Pintu</h1>
+  <span id="role" class="pill"></span>
+  <span id="net" class="pill"></span>
+  <span id="cfg" class="pill"></span>
+  <span id="queue" class="pill"></span>
+</header>
+<main>
+  <section>
+    <h2>Layar pelanggan</h2>
+    <div class="screen" id="message"></div>
+    <div class="gate">Palang: <b id="gate"></b> · Kendaraan di depan palang: <b id="presence"></b></div>
+  </section>
+
+  <section id="operator" class="hidden">
+    <h2>Operator</h2>
+    <div id="pending" class="hidden">
+      <div class="bill" id="amount"></div>
+      <dl>
+        <dt>No tiket</dt><dd id="p-id"></dd>
+        <dt>Kendaraan</dt><dd id="p-veh"></dd>
+        <dt>Masuk</dt><dd id="p-in"></dd>
+        <dt>Lama</dt><dd id="p-dur"></dd>
+        <dt>Catatan</dt><dd id="p-note"></dd>
+      </dl>
+      <button class="primary" onclick="op('cash')">Tunai diterima, buka palang</button>
+      <button onclick="op('cancel')">Batalkan</button>
+    </div>
+    <div id="nopending">
+      <p class="muted">Belum ada tiket yang menunggu bayar.</p>
+      <div id="lostbtns"></div>
+    </div>
+    <div class="err" id="op-err"></div>
+  </section>
+
+  <section id="sim" class="hidden">
+    <h2>Simulasi perangkat</h2>
+    <button onclick="sim({Kind:'presence', Value:true})">Kendaraan datang</button>
+    <button onclick="sim({Kind:'passed'})">Kendaraan lewat palang</button>
+    <div id="sim-entry" class="hidden">
+      <p class="muted">Tombol tiket:</p>
+      <div id="btns"></div>
+    </div>
+    <div id="sim-exit" class="hidden">
+      <p class="muted">Tiket dari pintu masuk (klik untuk memindai):</p>
+      <div id="tickets"></div>
+      <p class="muted">Atau tempel isi QR:</p>
+      <textarea id="code" rows="3" placeholder="PK1...."></textarea>
+      <button onclick="scan(document.getElementById('code').value)">Pindai</button>
+    </div>
+    <div class="err" id="sim-err"></div>
+  </section>
+
+  <section>
+    <h2>Aktivitas</h2>
+    <ul id="recent"></ul>
+  </section>
+</main>
+<script>
+const label = {car:'Mobil', motorcycle:'Motor'};
+const $ = id => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
+const fmtTime = s => { const d = new Date(s); return isNaN(d) || d.getFullYear() < 2000 ? '-' : d.toLocaleString('id-ID'); };
+let lastKey = '';
+
+async function post(url, body, errId) {
+  $(errId).textContent = '';
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if (!r.ok) { const j = await r.json().catch(() => ({})); $(errId).textContent = j.error || ('Gagal: ' + r.status); }
+  refresh();
+}
+const op = (action, vehicle='') => post('/api/operator', {Action:action, Vehicle:vehicle}, 'op-err');
+const sim = input => post('/api/sim', input, 'sim-err');
+const scan = code => { sim({Kind:'presence', Value:true}); sim({Kind:'scan', Code:code.trim()}); };
+
+function buttons(containerId, types, make) {
+  const key = containerId + types.join(',');
+  const c = $(containerId);
+  if (c.dataset.key === key) return;
+  c.dataset.key = key; c.textContent = '';
+  types.forEach(t => c.appendChild(make(t)));
+}
+
+async function refresh() {
+  let j;
+  try { j = await (await fetch('/api/state')).json(); } catch (e) { $('net').textContent = 'panel terputus'; return; }
+  const s = j.state;
+  $('title').textContent = 'Pintu ' + s.device + ' · ' + s.site;
+  $('role').textContent = s.role === 'entry' ? 'pintu masuk' : s.role === 'exit' ? 'pintu keluar' : 'belum ada peran';
+  $('net').textContent = s.online ? 'tersambung ke server' : 'offline';
+  $('net').className = 'pill ' + (s.online ? 'ok' : 'bad');
+  $('cfg').textContent = 'config v' + s.config_version;
+  $('queue').textContent = 'antrean ' + s.queue_length;
+  $('message').textContent = s.message;
+  $('gate').textContent = s.gate_open ? 'TERBUKA' : 'tertutup';
+  $('gate').className = s.gate_open ? 'open' : 'closed';
+  $('presence').textContent = s.presence ? 'ada' : 'tidak ada';
+  const types = s.vehicle_types || [];
+
+  show('operator', s.role === 'exit');
+  const p = s.pending;
+  show('pending', !!p); show('nopending', !p);
+  if (p) {
+    $('amount').textContent = p.amount_text;
+    $('p-id').textContent = p.session_id;
+    $('p-veh').textContent = p.vehicle_label;
+    $('p-in').textContent = p.lost ? 'tiket hilang' : fmtTime(p.entry_at) + ' (' + p.entry_gate + ')';
+    $('p-dur').textContent = p.duration;
+    $('p-note').textContent = [p.note, p.calc_offline ? 'dihitung di pintu (server tidak menjawab)' : ''].filter(Boolean).join('; ') || '-';
+  }
+  buttons('lostbtns', types, t => { const b = document.createElement('button'); b.textContent = 'Tiket hilang ' + (label[t] || t); b.onclick = () => op('lost', t); return b; });
+
+  show('sim', j.sim);
+  show('sim-entry', j.sim && s.role === 'entry');
+  show('sim-exit', j.sim && s.role === 'exit');
+  buttons('btns', types, t => { const b = document.createElement('button'); b.className = 'primary'; b.textContent = 'Ambil tiket ' + (label[t] || t); b.onclick = () => sim({Kind:'button', Vehicle:t}); return b; });
+  const tk = j.tickets || [];
+  const key = tk.map(t => t.name).join(',');
+  if (key !== lastKey) {
+    lastKey = key; const c = $('tickets'); c.textContent = '';
+    if (!tk.length) { const m = document.createElement('p'); m.className = 'muted'; m.textContent = 'Belum ada tiket.'; c.appendChild(m); }
+    tk.forEach(t => { const b = document.createElement('button'); b.textContent = t.name; b.title = fmtTime(t.at); b.onclick = () => scan(t.code); c.appendChild(b); });
+  }
+
+  const ul = $('recent'); ul.textContent = '';
+  (s.recent || []).forEach(a => {
+    const li = document.createElement('li'); const tm = document.createElement('time');
+    tm.textContent = new Date(a.at).toLocaleTimeString('id-ID'); li.appendChild(tm);
+    li.appendChild(document.createTextNode(a.text)); ul.appendChild(li);
+  });
+}
+refresh(); setInterval(refresh, 1000);
+</script>
+</body>
+</html>

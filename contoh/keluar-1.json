@@ -1,0 +1,12 @@
+{
+  "site": "mall-uji",
+  "device": "keluar-1",
+  "ticket_key": "kunci-uji-coba-JANGAN-dipakai-di-lokasi",
+  "db": "data/keluar-1.db",
+  "mqtt": { "url": "mqtt://127.0.0.1:1883", "username": "mall-uji-keluar-1", "password": "" },
+  "panel": { "listen": "127.0.0.1:8082" },
+  "hardware": {
+    "mode": "sim",
+    "sim_ticket_dir": "data/tiket"
+  }
+}

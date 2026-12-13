@@ -1,0 +1,12 @@
+{
+  "site": "mall-uji",
+  "device": "masuk-1",
+  "ticket_key": "kunci-uji-coba-JANGAN-dipakai-di-lokasi",
+  "db": "data/masuk-1.db",
+  "mqtt": { "url": "mqtt://127.0.0.1:1883", "username": "mall-uji-masuk-1", "password": "" },
+  "panel": { "listen": "127.0.0.1:8081" },
+  "hardware": {
+    "mode": "sim",
+    "sim_ticket_dir": "data/tiket"
+  }
+}
